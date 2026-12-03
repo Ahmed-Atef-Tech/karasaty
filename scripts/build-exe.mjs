@@ -6,6 +6,7 @@ import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import sharp from "sharp";
 import * as PE from "pe-library";
 import * as ResEdit from "resedit";
+import { buildIco } from "./icon-art.mjs";
 
 const run = (cmd, opts = {}) => execSync(cmd, { stdio: "inherit", ...opts });
 const version = JSON.parse(readFileSync("package.json", "utf8")).version;
@@ -28,30 +29,7 @@ run('go build -trimpath -ldflags "-H=windowsgui -s -w" -o ../release/Karasaty.ex
 });
 
 // 4) icon + version info (pure JS, no Wine needed)
-async function makeIco() {
-  const sizes = [16, 24, 32, 48, 64, 128, 256];
-  const pngs = await Promise.all(
-    sizes.map((s) => sharp("public/icons/icon.svg", { density: 384 }).resize(s, s).png().toBuffer()),
-  );
-  const header = Buffer.alloc(6 + 16 * sizes.length);
-  header.writeUInt16LE(0, 0);
-  header.writeUInt16LE(1, 2);
-  header.writeUInt16LE(sizes.length, 4);
-  let offset = header.length;
-  sizes.forEach((s, i) => {
-    const e = 6 + i * 16;
-    header.writeUInt8(s >= 256 ? 0 : s, e);
-    header.writeUInt8(s >= 256 ? 0 : s, e + 1);
-    header.writeUInt16LE(1, e + 4);
-    header.writeUInt16LE(32, e + 6);
-    header.writeUInt32LE(pngs[i].length, e + 8);
-    header.writeUInt32LE(offset, e + 12);
-    offset += pngs[i].length;
-  });
-  return Buffer.concat([header, ...pngs]);
-}
-
-const ico = await makeIco();
+const ico = await buildIco(sharp, [16, 24, 32, 48, 64, 128, 256]);
 writeFileSync("release/karasaty.ico", ico);
 
 const exe = PE.NtExecutable.from(readFileSync("release/Karasaty.exe"), { ignoreCert: true });

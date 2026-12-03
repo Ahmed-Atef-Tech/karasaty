@@ -1,3 +1,4 @@
+import { SyncNotice } from "./SyncBadge";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { getClientId, setClientId } from "./config";
 import { Editor } from "./Editor";
@@ -283,6 +284,7 @@ export default function App() {
   return (
     <>
       {screen}
+      <SyncNotice />
       {toast && (
         <div className="toast" role="status">
           {toast}

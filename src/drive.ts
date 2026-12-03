@@ -4,7 +4,8 @@
 
 import { DRIVE_FOLDER_NAME } from "./config";
 
-const SCOPES = "https://www.googleapis.com/auth/drive.file openid email";
+const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
+const SCOPES = `${DRIVE_SCOPE} openid email`;
 const TOKEN_KEY = "exsync.token";
 const EMAIL_KEY = "exsync.email";
 const FOLDER_KEY = "exsync.folderId";
@@ -15,6 +16,14 @@ export const EXCALIDRAW_MIME = "application/vnd.excalidraw+json";
 export class AuthError extends Error {
   constructor(msg = "انتهت الجلسة، سجّل دخولك تاني") {
     super(msg);
+  }
+}
+/** Signed in, but the Drive permission box was left unticked on the consent screen. */
+export class MissingDriveScopeError extends Error {
+  constructor() {
+    super(
+      "ناقص إذن Google Drive. اضغط «ربط حساب Google» تاني، وفي شاشة الأذونات علّم على الخانة بتاعة Drive قبل ما تدوس متابعة.",
+    );
   }
 }
 export class OfflineError extends Error {
@@ -34,6 +43,7 @@ interface StoredToken {
 interface TokenResponse {
   access_token?: string;
   expires_in?: number;
+  scope?: string;
   error?: string;
   error_description?: string;
 }
@@ -118,6 +128,15 @@ export async function signIn(clientId: string): Promise<void> {
         reject(new Error(r.error_description || r.error || "فشل تسجيل الدخول"));
         return;
       }
+      // Google lets people untick individual permissions. Without drive.file
+      // every Drive call comes back 403, so refuse the token and say why.
+      const granted = (r.scope ?? "").split(/\s+/);
+      if (!granted.includes(DRIVE_SCOPE)) {
+        localStorage.removeItem(TOKEN_KEY);
+        localStorage.removeItem(EMAIL_KEY);
+        reject(new MissingDriveScopeError());
+        return;
+      }
       const stored: StoredToken = {
         token: r.access_token,
         expiresAt: Date.now() + (r.expires_in ?? 3600) * 1000,
@@ -128,7 +147,7 @@ export async function signIn(clientId: string): Promise<void> {
     tc.error_callback = (e) =>
       reject(new Error(e.type === "popup_closed" ? "اتقفلت نافذة تسجيل الدخول" : e.message || e.type));
     const hint = getEmail() ?? undefined;
-    tc.requestAccessToken({ prompt: hint ? "" : "consent", login_hint: hint });
+    tc.requestAccessToken({ prompt: "consent", login_hint: hint });
   });
 
   // remember who is signed in (also used as login_hint next time)
@@ -175,6 +194,13 @@ async function gfetch(url: string, init: RequestInit = {}): Promise<Response> {
       detail = (await res.json())?.error?.message ?? "";
     } catch {
       /* ignore */
+    }
+    // 403 + "scopes" means the Drive permission was never granted: drop the
+    // token so the next click shows the consent screen again.
+    if (res.status === 403 && /scope/i.test(detail)) {
+      localStorage.removeItem(TOKEN_KEY);
+      localStorage.removeItem(EMAIL_KEY);
+      throw new MissingDriveScopeError();
     }
     throw new Error(`Drive ${res.status}: ${detail}`);
   }

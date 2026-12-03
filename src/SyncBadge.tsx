@@ -22,6 +22,21 @@ export function useSyncStatus() {
   return s;
 }
 
+/** A visible strip for sync errors — the badge's tooltip is too easy to miss. */
+export function SyncNotice() {
+  const { status, message } = useSyncStatus();
+  const [dismissed, setDismissed] = useState("");
+  if (status !== "error" || !message || dismissed === message) return null;
+  return (
+    <div className="sync-notice" role="alert">
+      <span>{message}</span>
+      <button type="button" aria-label="إخفاء" onClick={() => setDismissed(message)}>
+        ×
+      </button>
+    </div>
+  );
+}
+
 export function SyncBadge({ compact = false }: { compact?: boolean }) {
   const { status, message } = useSyncStatus();
   return (

@@ -25,7 +25,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: "autoUpdate",
-      includeAssets: ["icons/*.png", "icons/*.svg"],
+      includeAssets: ["icons/*.png", "icons/*.svg", "favicon.ico"],
       workbox: {
         maximumFileSizeToCacheInBytes: 12 * 1024 * 1024,
         // the big CJK font set is cached on first use instead of up-front
@@ -56,6 +56,14 @@ export default defineConfig({
         background_color: "#eef1f4",
         categories: ["productivity", "graphics"],
         icons: [
+          // Windows and Android pick the nearest size; without the small ones
+          // the taskbar gets a downscaled 192px cover and it smudges.
+          { src: "icons/icon-16.png", sizes: "16x16", type: "image/png" },
+          { src: "icons/icon-32.png", sizes: "32x32", type: "image/png" },
+          { src: "icons/icon-48.png", sizes: "48x48", type: "image/png" },
+          { src: "icons/icon-64.png", sizes: "64x64", type: "image/png" },
+          { src: "icons/icon-96.png", sizes: "96x96", type: "image/png" },
+          { src: "icons/icon-128.png", sizes: "128x128", type: "image/png" },
           { src: "icons/icon-192.png", sizes: "192x192", type: "image/png" },
           { src: "icons/icon-512.png", sizes: "512x512", type: "image/png" },
           {
