@@ -1,0 +1,95 @@
+# Builds Karasaty.exe and publishes it as a GitHub Release.
+# The download page (public/download/) links to releases/latest/download/Karasaty.exe,
+# so it always serves the newest build without being edited.
+#
+# Ways to release a new version:
+#   1) Change "version" in package.json (e.g. 1.0.0 -> 1.1.0) and push to main.
+#      A release starts automatically when that version has not been released yet.
+#   2) Actions tab -> "Release" -> "Run workflow" -> type the new version.
+#   3) Push a tag:  git tag v1.1.0 && git push origin v1.1.0
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths: [package.json, .github/workflows/release.yml]
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "New version number, e.g. 1.1.0"
+        required: true
+      notes:
+        description: "What changed (optional, shown on the release page)"
+        required: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        name: Work out the version
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then V="$INPUT_VERSION"
+          elif [ "${{ github.ref_type }}" = "tag" ]; then V="${GITHUB_REF_NAME}"
+          else V="$(node -p "require('./package.json').version")"; fi
+          V="${V#v}"
+          echo "$V" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "::error::Version must look like 1.2.3 (got '$V')"; exit 1; }
+          SKIP=false
+          if gh release view "v$V" --json isDraft -q .isDraft 2>/dev/null | grep -q false; then
+            echo "::notice::v$V is already released; nothing to do."; SKIP=true
+          fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"; echo "tag=v$V" >> "$GITHUB_OUTPUT"; echo "skip=$SKIP" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@v4
+        if: steps.v.outputs.skip != 'true'
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-go@v5
+        if: steps.v.outputs.skip != 'true'
+        with:
+          go-version-file: launcher/go.mod
+          cache: false
+
+      - name: Build Karasaty.exe
+        if: steps.v.outputs.skip != 'true'
+        run: |
+          npm ci
+          npm test
+          npm version "${{ steps.v.outputs.version }}" --no-git-tag-version --allow-same-version
+          npm run build:exe
+          ls -la release
+
+      - name: Publish the release
+        if: steps.v.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NOTES: ${{ github.event.inputs.notes }}
+        run: |
+          T="${{ steps.v.outputs.tag }}"
+          {
+            echo "Karasaty for Windows: one file, nothing to install. Download **Karasaty.exe** below and double-click it."
+            echo
+            echo "The first time, Windows may show *Windows protected your PC* because the app isn't signed with a paid certificate: click **More info**, then **Run anyway**."
+            echo
+            echo "Download page: https://ahmed-atef-tech.github.io/karasaty/download/"
+            if [ -n "$NOTES" ]; then echo; echo "### What's new"; echo; echo "$NOTES"; fi
+          } > "$RUNNER_TEMP/notes.md"
+          if gh release view "$T" >/dev/null 2>&1; then
+            gh release upload "$T" release/Karasaty.exe --clobber
+            gh release edit "$T" --draft=false --latest
+          else
+            gh release create "$T" release/Karasaty.exe --target "${{ github.sha }}" --title "Karasaty $T" --notes-file "$RUNNER_TEMP/notes.md" --latest
+          fi

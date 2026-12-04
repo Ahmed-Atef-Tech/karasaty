@@ -32,6 +32,8 @@ export default defineConfig({
         globPatterns: ["**/*.{js,css,html,svg,png,woff2,webmanifest}"],
         globIgnores: ["fonts/Xiaolai/**"],
         navigateFallback: "index.html",
+        // the download page is its own page, not part of the app
+        navigateFallbackDenylist: [/\/download\//],
         runtimeCaching: [
           {
             urlPattern: ({ url }) => url.pathname.includes("/fonts/"),
