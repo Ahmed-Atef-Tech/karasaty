@@ -80,7 +80,7 @@ jobs:
         run: |
           T="${{ steps.v.outputs.tag }}"
           {
-            echo "Karasaty for Windows: one file, nothing to install. Download **Karasaty.exe** below and double-click it."
+            echo "**Beta version:** still being tested, so it may have some bugs."; echo; echo "Karasaty for Windows: one file, nothing to install. Download **Karasaty.exe** below and double-click it."
             echo
             echo "The first time, Windows may show *Windows protected your PC* because the app isn't signed with a paid certificate: click **More info**, then **Run anyway**."
             echo
@@ -91,5 +91,5 @@ jobs:
             gh release upload "$T" release/Karasaty.exe --clobber
             gh release edit "$T" --draft=false --latest
           else
-            gh release create "$T" release/Karasaty.exe --target "${{ github.sha }}" --title "Karasaty $T" --notes-file "$RUNNER_TEMP/notes.md" --latest
+            gh release create "$T" release/Karasaty.exe --target "${{ github.sha }}" --title "Karasaty $T (beta)" --notes-file "$RUNNER_TEMP/notes.md" --latest
           fi
